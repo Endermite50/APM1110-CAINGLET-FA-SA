@@ -1,0 +1,396 @@
+---
+title: "APM1110 FA9"
+author: "Cainglet, Lorenzo Kyle S."
+output: 
+ pdf_document:
+     toc: true
+     toc_depth: 2
+date: "2026-11-27"
+---
+
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(echo = TRUE, fig.width = 8, fig.height = 5, fig.align = "center")
+```
+# Dataset Description and Simulation Design
+
+All data are simulated using R's random number generation functions, with
+$n = 10{,}000$ observations per variable. Each part has its own data, so its
+distributions, parameters, seed, and code are presented within that part.
+
+# Stochastic Independence
+
+## a) Description of the random variables
+
+* $X$ is the number shown on one roll of a fair six-sided die, with values 1 to 6.
+* $Y$ is the number of heads in three tosses of a fair coin, with values 0 to 3.
+
+Theoretically, $X \sim$ Discrete Uniform$\{1,\dots,6\}$ and
+$Y \sim$ Binomial$(3, 0.5)$. The two variables are generated independently using
+separate calls to `sample()` and `rbinom()`.
+
+```{r p1-data}
+set.seed(1111)
+n <- 10000
+
+die   <- sample(1:6, n, replace = TRUE)
+heads <- rbinom(n, size = 3, prob = 0.5)
+head(data.frame(X = die, Y = heads))
+```
+
+## b) Relationship between the variables
+
+```{r p1-relationship}
+r1 <- cor(die, heads)
+r1
+
+cond_y <- prop.table(table(factor(die, levels = 1:6), factor(heads, levels = 0:3)), 1)
+
+barplot(t(cond_y), beside = TRUE, col = gray.colors(4),
+        xlab = "Die roll (X)", ylab = "Proportion of Y within each X",
+        main = "Figure 1. Distribution of Y for each value of X",
+        ylim = c(0, 0.5), legend.text = paste("Y =", 0:3),
+        args.legend = list(x = "topright", ncol = 4, bty = "n"))
+```
+
+Based on Figure 1, the distributions of Y are nearly the same for each value of X,
+which suggests that the die roll does not affect the number of heads. The
+correlation coefficient, `r round(r1, 4)`, indicates a near-zero linear
+relationship. Although independent variables with finite variances have zero
+covariance, zero covariance does not guarantee independence. Therefore, the
+factorization criterion must still be checked.
+
+## c) Joint and marginal probability mass functions
+
+```{r p1-joint}
+joint1 <- prop.table(table(X = factor(die, levels = 1:6),
+                           Y = factor(heads, levels = 0:3)))
+pX1 <- rowSums(joint1)
+pY1 <- colSums(joint1)
+
+knitr::kable(addmargins(joint1), digits = 4,
+             caption = "Table 1. Joint pmf of X (rows) and Y (columns) with marginals")
+```
+
+## d) Factorization criterion
+
+$X$ and $Y$ are independent if and only if $p_{X,Y}(x,y) = p_X(x)\,p_Y(y)$ for **all**
+pairs $(x, y)$.
+
+```{r p1-factor}
+product1 <- outer(pX1, pY1)
+diff1 <- unclass(joint1) - product1
+max_diff <- max(abs(diff1))
+
+knitr::kable(product1, digits = 4,
+             caption = "Table 2. Product of marginals pX(x) pY(y)")
+knitr::kable(diff1, digits = 4,
+             caption = "Table 3. Joint pmf minus product of marginals")
+
+test1 <- chisq.test(table(die, heads))
+test1
+```
+
+The largest absolute difference between the joint pmf and the product of the marginals
+is `r round(max_diff, 4)`. These differences are small and consistent with sampling
+variation. The chi-square test of independence gives a p-value of
+`r round(test1$p.value, 4)`, so at the 0.05 level we
+`r ifelse(test1$p.value > 0.05, "fail to reject", "reject")` the hypothesis of
+independence.
+`r ifelse(test1$p.value > 0.05, "The data are therefore consistent with the factorization criterion, and X and Y can reasonably be considered independent.", "This rejection is a chance result (a Type I error), since the variables were generated independently by design.")`
+Sample proportions rarely factor *exactly*, and the test does not prove independence.
+The exact factorization holds for the theoretical model,
+$p_{X,Y}(x,y) = \frac{1}{6}\binom{3}{y}(0.5)^3$.
+
+# Sums of Independent Random Variables
+
+## a) Distributions
+
+$X \sim$ Poisson$(\lambda_1 = 3)$ and $Y \sim$ Poisson$(\lambda_2 = 5)$, where $X$ and
+$Y$ are independent. They represent the number of calls received in an hour by two
+separate help desks, generated using `rpois()`.
+
+## b) Simulation
+
+```{r p2-data}
+set.seed(1112)
+n <- 10000
+
+lambda1 <- 3
+lambda2 <- 5
+X2 <- rpois(n, lambda1)
+Y2 <- rpois(n, lambda2)
+cor(X2, Y2)
+```
+
+## c) Distribution of S = X + Y
+
+     col = "lightgray", xlab = "S = X + Y", ylab = "Probability",
+```{r p2-plot}
+S <- X2 + Y2
+s_vals <- 0:max(S)
+
+hist(S, breaks = seq(-0.5, max(S) + 0.5, by = 1), freq = FALSE,
+     main = "Figure 2. Simulated distribution of S with Poisson(8) pmf")
+points(s_vals, dpois(s_vals, lambda1 + lambda2), pch = 19, col = "red")
+lines(s_vals, dpois(s_vals, lambda1 + lambda2), col = "red")
+legend("topright", c("Simulated", "Theoretical Poisson(8)"),
+       fill = c("lightgray", NA), border = c("black", NA),
+       pch = c(NA, 19), col = c(NA, "red"), bty = "n")
+```
+
+The histogram closely follows the Poisson(8) probabilities. This agrees with the result
+that a sum of independent Poisson variables is Poisson with parameter
+$\lambda_1 + \lambda_2$.
+
+## d) Theoretical and simulated mean and variance
+
+For any $X$ and $Y$, $E(X+Y) = E(X) + E(Y)$. When they are independent,
+$\mathrm{Cov}(X,Y) = 0$, so $\mathrm{Var}(X+Y) = \mathrm{Var}(X) + \mathrm{Var}(Y)$.
+
+```{r p2-compare}
+comparison <- data.frame(
+  Quantity    = c("E(X)", "E(Y)", "E(S)", "Var(X)", "Var(Y)", "Var(S)"),
+  Theoretical = c(3, 5, 8, 3, 5, 8),
+  Simulated   = c(mean(X2), mean(Y2), mean(S), var(X2), var(Y2), var(S))
+)
+comparison$Abs_Difference <- abs(comparison$Simulated - comparison$Theoretical)
+
+knitr::kable(comparison, digits = 4,
+             caption = "Table 4. Theoretical and simulated moments")
+
+c(Var_S = var(S), VarX_plus_VarY = var(X2) + var(Y2), Twice_Cov = 2 * cov(X2, Y2))
+```
+
+The simulated mean of $S$ is `r round(mean(S), 4)` (theoretical 8), and the simulated
+variance is `r round(var(S), 4)` (theoretical 8). The sum
+$\mathrm{Var}(X) + \mathrm{Var}(Y)$ differs from $\mathrm{Var}(S)$ only by
+$2\,\mathrm{Cov}(X,Y)$ = `r round(2 * cov(X2, Y2), 4)`, which is near zero. The results
+support the additivity of means and, under independence, of variances.
+
+# Conditional Distributions: Discrete Case
+
+Here $Y$ is the number of study sessions (0, 1, 2) and $X$ is the number of correct quiz
+items (0 to 4). By design, the success probability for $X$ increases with $Y$:
+
+* $P(Y = 0, 1, 2) = (0.3,\ 0.5,\ 0.2)$, generated using `sample()`.
+* $X \mid Y = y \sim$ Binomial$(4, p_y)$, with $p_y = 0.25,\ 0.50,\ 0.75$ for
+  $y = 0, 1, 2$, generated using `rbinom()`.
+
+```{r p3-data}
+set.seed(1113)
+n <- 10000
+
+Y3 <- sample(0:2, n, replace = TRUE, prob = c(0.3, 0.5, 0.2))
+p_success <- c(0.25, 0.50, 0.75)[Y3 + 1]
+X3 <- rbinom(n, size = 4, prob = p_success)
+```
+
+## a) Joint probability distribution
+
+```{r p3-joint}
+joint3 <- prop.table(table(X = factor(X3, levels = 0:4),
+                           Y = factor(Y3, levels = 0:2)))
+knitr::kable(joint3, digits = 4,
+             caption = "Table 5. Joint pmf of X (rows) and Y (columns)")
+sum(joint3)
+```
+
+## b) Marginal distributions
+
+$p_X(x) = \sum_y p_{X,Y}(x,y)$ and $p_Y(y) = \sum_x p_{X,Y}(x,y)$.
+
+```{r p3-marginal}
+pX3 <- rowSums(joint3)
+pY3 <- colSums(joint3)
+
+knitr::kable(data.frame(x = 0:4, pX = as.numeric(pX3)), digits = 4,
+             caption = "Table 6. Marginal pmf of X")
+knitr::kable(data.frame(y = 0:2, pY = as.numeric(pY3)), digits = 4,
+             caption = "Table 7. Marginal pmf of Y")
+```
+
+## c) Conditional distribution of X given Y = 2
+
+$$p_{X\mid Y}(x \mid 2) = \frac{p_{X,Y}(x,2)}{p_Y(2)}$$
+
+```{r p3-conditional}
+cond3 <- joint3[, "2"] / pY3["2"]
+
+table8 <- data.frame(
+  x = 0:4,
+  Conditional_Simulated   = as.numeric(cond3),
+  Conditional_Theoretical = dbinom(0:4, 4, 0.75),
+  Marginal_Simulated      = as.numeric(pX3)
+)
+knitr::kable(table8, digits = 4,
+             caption = "Table 8. Conditional pmf of X given Y = 2 compared with marginal pmf")
+sum(cond3)
+
+barplot(rbind(pX3, cond3), beside = TRUE, col = c("gray75", "steelblue"),
+        names.arg = 0:4, xlab = "Number of correct items (X)", ylab = "Probability",
+        main = "Figure 3. Marginal pmf of X and conditional pmf given Y = 2",
+        legend.text = c("P(X = x)", "P(X = x | Y = 2)"),
+        args.legend = list(x = "topleft", bty = "n"))
+
+E_X  <- sum(0:4 * pX3)
+E_X2 <- sum(0:4 * cond3)
+c(E_X = E_X, E_X_given_Y2 = E_X2)
+```
+
+## d) Interpretation
+
+Conditioning on $Y = 2$ shifts the distribution of $X$ toward higher scores. The
+expected number of correct items rises from `r round(E_X, 3)` overall to
+`r round(E_X2, 3)` among days with two study sessions. The probability of getting all
+four items correct changes from `r round(pX3["4"], 4)` to `r round(cond3["4"], 4)`.
+Because $p_{X\mid Y}(x \mid 2) \neq p_X(x)$, $X$ and $Y$ are **not** independent.
+
+# Conditional Distributions: Continuous Case
+
+## a) The random variables
+
+$Y$ (study hours) is Normal with mean 5 and standard deviation 1.5. $X$ (exam score) is
+$45 + 5Y + \varepsilon$, where $\varepsilon \sim N(0,\ 6^2)$ is independent of $Y$.
+Both are generated using `rnorm()`. Therefore, theoretically, $X \sim N(70,\ 5^2(1.5^2) + 6^2)$,
+which has a standard deviation of about 9.60, and
+$\mathrm{Corr}(X,Y) = 7.5/9.60 \approx 0.78$.
+
+```{r p4-data}
+set.seed(1114)
+n <- 10000
+
+Y4 <- rnorm(n, mean = 5, sd = 1.5)
+X4 <- 45 + 5 * Y4 + rnorm(n, mean = 0, sd = 6)
+
+knitr::kable(data.frame(
+  Variable = c("X (score)", "Y (hours)"),
+  Mean = c(mean(X4), mean(Y4)),
+  SD   = c(sd(X4), sd(Y4)),
+  Min  = c(min(X4), min(Y4)),
+  Max  = c(max(X4), max(Y4))
+), digits = 3, caption = "Table 9. Summary statistics")
+cor(X4, Y4)
+```
+
+## b) Marginal and joint distributions
+
+```{r p4-marginals, fig.width=9, fig.height=4.5}
+sd_X <- sqrt(5^2 * 1.5^2 + 6^2)
+
+par(mfrow = c(1, 2))
+hist(X4, breaks = 40, freq = FALSE, col = "lightgray",
+     main = "Figure 4. Marginal of X", xlab = "Exam score (X)")
+curve(dnorm(x, 70, sd_X), add = TRUE, col = "red", lwd = 2)
+hist(Y4, breaks = 40, freq = FALSE, col = "lightgray",
+     main = "Figure 5. Marginal of Y", xlab = "Study hours (Y)")
+curve(dnorm(x, 5, 1.5), add = TRUE, col = "red", lwd = 2)
+par(mfrow = c(1, 1))
+```
+
+```{r p4-joint}
+y_grid <- seq(min(Y4), max(Y4), length.out = 100)
+x_grid <- seq(min(X4), max(X4), length.out = 100)
+# Joint density: f(x, y) = f(x | y) * f(y)
+f_joint <- outer(y_grid, x_grid,
+                 function(y, x) dnorm(x, 45 + 5 * y, 6) * dnorm(y, 5, 1.5))
+
+plot(Y4, X4, pch = 16, cex = 0.4, col = rgb(0.3, 0.3, 0.3, 0.2),
+     xlab = "Study hours (Y)", ylab = "Exam score (X)",
+     main = "Figure 6. Joint distribution with theoretical density contours")
+contour(y_grid, x_grid, f_joint, add = TRUE, col = "red", lwd = 1.5)
+abline(v = c(6.5, 7.5), col = "blue", lty = 2)
+```
+
+The points form a tilted elliptical cloud, showing a positive linear relationship. The
+dashed lines mark the interval of $Y$ used for conditioning.
+
+## c) Conditional distribution of X given $6.5 \le Y \le 7.5$
+
+Since $Y$ is continuous, $P(Y = y) = 0$ for any single value, so we condition on a
+narrow interval around $y = 7$.
+
+```{r p4-conditional}
+X_cond <- X4[Y4 >= 6.5 & Y4 <= 7.5]
+length(X_cond)
+
+hist(X_cond, breaks = 30, freq = FALSE, col = "lightblue",
+     xlim = range(X4), ylim = c(0, 0.075),
+     xlab = "Exam score (X)",
+     main = "Figure 7. Conditional distribution of X given 6.5 <= Y <= 7.5")
+lines(density(X_cond), col = "blue", lwd = 2)
+lines(density(X4), col = "black", lwd = 2, lty = 2)
+curve(dnorm(x, 80, 6), add = TRUE, col = "red", lwd = 2)
+legend("topleft",
+       c("Empirical conditional density", "Empirical marginal density",
+         "Theoretical N(80, 36) at y = 7"),
+       col = c("blue", "black", "red"), lty = c(1, 2, 1), lwd = 2,
+       bty = "n", cex = 0.85)
+
+knitr::kable(data.frame(
+  Distribution = c("Marginal of X", "X given 6.5 <= Y <= 7.5", "Theoretical X given Y = 7"),
+  Mean = c(mean(X4), mean(X_cond), 80),
+  SD   = c(sd(X4), sd(X_cond), 6)
+), digits = 3, caption = "Table 10. Marginal and conditional summaries")
+```
+
+## d) Interpretation
+
+The conditional density function is
+
+$$f_{X\mid Y}(x \mid y) = \frac{f_{X,Y}(x,y)}{f_Y(y)}, \qquad f_Y(y) > 0.$$
+
+It is the slice of the joint density at a fixed $y$, divided by $f_Y(y)$ so that the
+area under it equals 1. In this model, $X \mid Y = y \sim N(45 + 5y,\ 6^2)$.
+
+Conditioning on study hours near 7 changes the distribution of $X$ in two ways:
+
+* **Location:** the mean score moves from `r round(mean(X4), 2)` to
+  `r round(mean(X_cond), 2)`.
+* **Spread:** the standard deviation decreases from `r round(sd(X4), 2)` to
+  `r round(sd(X_cond), 2)`, because much of the variation in scores is explained by
+  study hours.
+
+The conditional standard deviation from the interval is expected to be slightly above 6,
+since $Y$ still varies a little between 6.5 and 7.5. The interval mean can also differ
+slightly from 80, because there are more observations near 6.5 than near 7.5. Since
+$f_{X\mid Y}(x \mid y)$ depends on $y$, it is not equal to $f_X(x)$, so $X$ and $Y$ are
+dependent.
+
+# Summary of my conclusions
+
+**Stochastic independence.** The die roll and the number of heads had a correlation of
+`r round(r1, 4)`. The largest difference between the joint pmf and the product of the
+marginals was `r round(max_diff, 4)`, and the chi-square test gave a p-value of
+`r round(test1$p.value, 4)`. We therefore fail to reject independence. These results are
+consistent with the factorization criterion, although a sample cannot prove it.
+
+**Sums of independent random variables.** The sum of the Poisson(3) and Poisson(5)
+variables closely followed a Poisson(8) distribution. Its simulated mean was
+`r round(mean(S), 3)` and its variance was `r round(var(S), 3)`, both compared with a
+theoretical value of 8. This agrees with the additivity of means and, for independent
+variables, of variances.
+
+**Discrete conditional distribution.** Conditioning on two study sessions shifted the
+distribution of quiz scores upward. The expected number of correct items increased from
+`r round(E_X, 3)` to `r round(E_X2, 3)`. Because the conditional pmf differed from the
+marginal pmf, the two variables are dependent.
+
+**Continuous conditional distribution.** Conditioning on 6.5 to 7.5 study hours changed
+the mean exam score from `r round(mean(X4), 2)` to `r round(mean(X_cond), 2)`. The
+standard deviation changed from `r round(sd(X4), 2)` to `r round(sd(X_cond), 2)`. Knowing
+the study hours therefore moved the center of the score distribution and reduced its
+uncertainty.
+
+## Key Takeaway
+If two variables are independent, conditioning on one leaves the distribution of the
+other unchanged. If the conditional distribution differs from the marginal
+distribution, the variables are dependent. The die and coin results showed that sample
+values need not factor exactly, so small differences can arise from random variation
+even when variables are independent by design. The help desk example showed that
+expected values add, and that variances also add when the variables are independent.
+In the quiz and exam examples, conditioning shifted the distribution of scores. In the
+exam case, it also reduced the spread, showing that information about a related
+variable can make outcomes less uncertain. Since these findings come from data
+simulated under different probability models, they illustrate probability principles
+but should not be interpreted as evidence about how real students study and perform.
