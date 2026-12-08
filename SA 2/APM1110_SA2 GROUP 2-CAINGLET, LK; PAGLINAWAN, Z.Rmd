@@ -1,0 +1,1727 @@
+
+---
+title: "Probability Distribution Analysis of the UCI Abalone Dataset"
+subtitle: "APM1110 Summative Assessment 2"
+author: "Cainglet, Lorenzo Kyle & Paglinawan, Zeus"
+date: "`r Sys.Date()`"
+output:
+  pdf_document:
+    toc: true
+    number_sections: false
+---
+https://github.com/Endermite50/APM1110-CAINGLET-FA-SA
+
+```{r setup, include=FALSE}
+knitr::opts_chunk$set(
+  echo = TRUE,
+  message = FALSE,
+  warning = FALSE,
+  fig.align = "center",
+  fig.width = 8,
+  fig.height = 5
+)
+```
+
+# PART I – DATASET AND DESCRIPTIVE STATISTICS
+
+## 1.1 Identify and Describe the Dataset
+
+The dataset used in this report is the Abalone Dataset from the UCI Machine Learning Repository. It contains physical measurements of abalones, including their length, diameter, height, and weight. It also includes the number of rings, which can be used to estimate the age of an abalone.
+
+The dataset has 4,177 observations and 9 variables: 1,528 males, 1,307 females,
+and 1,342 infants. It comes from a 1994 study of abalone in Tasmania. The age of
+an abalone can be estimated as Rings + 1.5 years. The length and weight
+measurements in this file were divided by 200, so they are in scaled units.
+
+```{r 1.1}
+# 1.1 Load the Abalone Dataset
+
+abalone_url <- "https://archive.ics.uci.edu/ml/machine-learning-databases/abalone/abalone.data"
+
+abalone <- read.csv(
+  abalone_url,
+  header = FALSE,
+  stringsAsFactors = FALSE
+)
+
+# Assign column names
+names(abalone) <- c(
+  "Sex",
+  "Length",
+  "Diameter",
+  "Height",
+  "Whole_Weight",
+  "Shucked_Weight",
+  "Viscera_Weight",
+  "Shell_Weight",
+  "Rings"
+)
+
+# Convert variables to appropriate data types
+abalone$Sex <- as.factor(abalone$Sex)
+abalone$Rings <- as.integer(abalone$Rings)
+
+# Display the first six observations
+head(abalone)
+
+# Display the structure of the dataset
+str(abalone)
+
+# Display descriptive summaries
+summary(abalone)
+
+# Display the dimensions of the dataset
+dim(abalone)
+```
+
+## 1.2 Identify Three Random Variables
+
+Three random variables are selected from the dataset:
+
+- \(X_1\): Length of an abalone, measured in scaled units (mm ÷ 200)
+- \(X_2\): Whole weight of an abalone, measured in scaled units (g ÷ 200).
+- \(X_3\): Number of rings of an abalone.
+
+Length and whole weight are continuous random variables, while the number of rings is a discrete random variable.
+
+```{r 1.2}
+# 1.2 Select the Three Random Variables
+
+X1 <- abalone$Length
+X2 <- abalone$Whole_Weight
+X3 <- abalone$Rings
+
+# Display variable types
+variable_information <- data.frame(
+  Random_Variable = c("X1", "X2", "X3"),
+  Description = c(
+    "Length of an abalone (scaled)",
+    "Whole weight of an abalone (scaled)",
+    "Number of rings"
+  ),
+  Type = c(
+    "Continuous",
+    "Continuous",
+    "Discrete"
+  ),
+  Measurement_Scale = c(
+    "Ratio",
+    "Ratio",
+    "Ratio"
+  )
+)
+
+variable_information
+```
+
+## 1.3 Data Preparation and Cleaning
+
+### 1.3.1 Check for Missing Values
+
+```{r 1.3.1}
+# 1.3.1 Count missing values in each column
+
+missing_values <- colSums(is.na(abalone))
+
+missing_values
+
+# Count total missing values
+sum(missing_values)
+```
+
+### 1.3.2 Check for Duplicate Observations
+
+```{r 1.3.2}
+# 1.3.2 Identify duplicated rows
+
+duplicate_count <- sum(duplicated(abalone))
+
+duplicate_count
+```
+
+### 1.3.3 Detect Possible Outliers Using the IQR Method
+
+```{r 1.3.3}
+# 1.3.3 Detect outliers in numerical variables using the IQR method
+
+numeric_columns <- abalone[
+  ,
+  sapply(abalone, is.numeric)
+]
+
+outlier_counts <- sapply(numeric_columns, function(x) {
+  Q1 <- quantile(x, 0.25, na.rm = TRUE)
+  Q3 <- quantile(x, 0.75, na.rm = TRUE)
+
+  IQR_value <- IQR(x, na.rm = TRUE)
+
+  lower_limit <- Q1 - 1.5 * IQR_value
+  upper_limit <- Q3 + 1.5 * IQR_value
+
+  sum(x < lower_limit | x > upper_limit, na.rm = TRUE)
+})
+
+outlier_counts
+```
+
+### 1.3.4 Check for Zero Values
+
+```{r 1.3.4}
+# 1.3.4 Count zero values in numerical variables
+
+zero_counts <- sapply(numeric_columns, function(x) {
+  sum(x == 0, na.rm = TRUE)
+})
+
+zero_counts
+```
+The dataset has no missing values and no duplicate rows. The IQR method flagged
+possible outliers in all numerical variables, with the most in Rings (278).
+There are also 2 abalones with a Height of zero, which is not physically
+possible and may be a recording error. Since Height is not one of our selected
+variables, these rows do not affect our main analysis.
+
+### 1.3.5 Clean the Dataset
+
+Rows with missing values and duplicate observations are removed. Potential outliers are retained because they may represent actual observations.
+
+```{r 1.3.5}
+# 1.3.5 Remove missing and duplicated observations
+
+abalone_clean <- abalone[
+  complete.cases(abalone),
+]
+
+abalone_clean <- abalone_clean[
+  !duplicated(abalone_clean),
+]
+
+# Check the cleaned dataset
+dim(abalone_clean)
+
+# Confirm that there are no missing values
+colSums(is.na(abalone_clean))
+
+# Confirm that there are no duplicate rows
+sum(duplicated(abalone_clean))
+```
+
+## 1.4 Descriptive Statistics and Visualizations
+
+### 1.4.1 Calculate Descriptive Statistics
+
+```{r 1.4.1}
+# 1.4.1 Calculate descriptive statistics for the selected variables
+
+descriptive_statistics <- data.frame(
+  Variable = c("Length", "Whole Weight", "Rings"),
+
+  Mean = c(
+    mean(abalone_clean$Length),
+    mean(abalone_clean$Whole_Weight),
+    mean(abalone_clean$Rings)
+  ),
+
+  Median = c(
+    median(abalone_clean$Length),
+    median(abalone_clean$Whole_Weight),
+    median(abalone_clean$Rings)
+  ),
+
+  Standard_Deviation = c(
+    sd(abalone_clean$Length),
+    sd(abalone_clean$Whole_Weight),
+    sd(abalone_clean$Rings)
+  ),
+
+  Minimum = c(
+    min(abalone_clean$Length),
+    min(abalone_clean$Whole_Weight),
+    min(abalone_clean$Rings)
+  ),
+
+  Maximum = c(
+    max(abalone_clean$Length),
+    max(abalone_clean$Whole_Weight),
+    max(abalone_clean$Rings)
+  )
+)
+
+# Round only the numerical columns
+descriptive_statistics[, -1] <- round(
+  descriptive_statistics[, -1],
+  4
+)
+
+descriptive_statistics
+```
+The mean Length is 0.524 and its median is 0.545, suggesting a slight left skew.
+Whole Weight has a mean of 0.829 and a median of 0.800, indicating a slight
+right skew. Rings has a mean of 9.93 and a median of 9, with values from 1 to 29.
+
+### 1.4.2 Histograms
+
+```{r 1.4.2}
+# 1.4.2 Histogram of Length
+
+hist(
+  abalone_clean$Length,
+  main = "Distribution of Abalone Length",
+  xlab = "Length (mm)",
+  col = "lightblue",
+  border = "black"
+)
+
+# Histogram of Whole Weight
+hist(
+  abalone_clean$Whole_Weight,
+  main = "Distribution of Abalone Whole Weight",
+  xlab = "Whole Weight (g)",
+  col = "lightgreen",
+  border = "black"
+)
+
+# Histogram of Rings
+hist(
+  abalone_clean$Rings,
+  main = "Distribution of Abalone Rings",
+  xlab = "Number of Rings",
+  col = "lightpink",
+  border = "black"
+)
+```
+The histogram of Length is skewed to the left, with most abalones at the longer
+lengths. Whole Weight is skewed to the right. Rings is also right-skewed, with
+most values between about 6 and 13 and a few abalones with many rings.
+
+### 1.4.3 Boxplots
+
+```{r 1.4.3}
+# 1.4.3 Boxplot of Length
+
+boxplot(
+  abalone_clean$Length,
+  main = "Boxplot of Abalone Length",
+  ylab = "Length (mm)",
+  col = "lightblue"
+)
+
+# Boxplot of Whole Weight
+boxplot(
+  abalone_clean$Whole_Weight,
+  main = "Boxplot of Abalone Whole Weight",
+  ylab = "Whole Weight (g)",
+  col = "lightgreen"
+)
+
+# Boxplot of Rings
+boxplot(
+  abalone_clean$Rings,
+  main = "Boxplot of Abalone Rings",
+  ylab = "Number of Rings",
+  col = "lightpink"
+)
+```
+The boxplots show low outliers for Length, high outliers for Whole Weight, and
+outliers on both ends for Rings, mostly on the high side. These were retained
+because they may represent real abalones.
+
+# PART II – DISTRIBUTION FUNCTIONS AND MOMENTS
+
+## 2.1 Empirical Cumulative Distribution Function
+
+The empirical cumulative distribution function (ECDF) describes the proportion of observations that are less than or equal to a given value.
+
+For this section, the whole weight of abalones is used as the random variable.
+
+```{r 2.1}
+# 2.1 Define the random variable
+
+X <- abalone_clean$Whole_Weight
+
+# Create the empirical cumulative distribution function
+F_X <- ecdf(X)
+
+# Display summary statistics
+summary(X)
+
+# Calculate selected quantiles
+quantile(X, probs = c(0, 0.25, 0.50, 0.75, 1))
+
+# Evaluate the ECDF at selected values
+selected_values <- c(
+  min(X),
+  median(X),
+  mean(X),
+  max(X)
+)
+
+data.frame(
+  Value = selected_values,
+  ECDF = F_X(selected_values)
+)
+
+# Plot the empirical CDF
+plot(
+  F_X,
+  main = "Empirical Cumulative Distribution Function of Whole Weight",
+  xlab = "Whole Weight (scaled)",
+  ylab = "F(x)",
+  col = "blue",
+  lwd = 2
+)
+```
+
+## 2.2 Apply a Transformation to the Random Variable
+
+A logarithmic transformation is applied to the original random variable:
+
+\[
+Y = \log(1+X)
+\]
+
+This transformation can reduce right-skewness and make the distribution easier to examine.
+
+```{r 2.2}
+# 2.2 Apply the logarithmic transformation
+
+Y <- log(1 + X)
+
+# Display the summary of the transformed variable
+summary(Y)
+
+# Compare the original and transformed variables
+comparison <- data.frame(
+  Statistic = c("Mean", "Median", "Standard Deviation", "Minimum", "Maximum"),
+
+  Original_X = c(
+    mean(X),
+    median(X),
+    sd(X),
+    min(X),
+    max(X)
+  ),
+
+  Transformed_Y = c(
+    mean(Y),
+    median(Y),
+    sd(Y),
+    min(Y),
+    max(Y)
+  )
+)
+
+# Round only the numerical columns 
+comparison[, -1] <- round(comparison[, -1], 4)  
+
+# Display the comparison table 
+comparison
+```
+
+## 2.3 Relationship Between the Original and Transformed CDFs
+
+Given the transformation:
+
+\[
+Y = \log(1+X)
+\]
+
+The original variable can be expressed as:
+
+\[
+X = e^Y-1
+\]
+
+Therefore, the relationship between their cumulative distribution functions is:
+
+\[
+F_Y(y)=F_X(e^y-1), \quad y \geq 0
+\]
+
+```{r 2.3}
+# 2.3 Create the empirical CDF of the transformed variable
+
+F_Y <- ecdf(Y)
+
+# Select values from the transformed variable
+y_values <- quantile(
+  Y,
+  probs = seq(0, 1, by = 0.1)
+)
+
+# Compare direct and transformed CDF calculations
+cdf_comparison <- data.frame(
+  y = as.numeric(y_values),
+
+  Direct_CDF = F_Y(as.numeric(y_values)),
+
+  Using_Original_CDF = F_X(exp(as.numeric(y_values)) - 1)
+)
+
+round(cdf_comparison, 4)
+
+# Plot the transformed empirical CDF
+plot(
+  F_Y,
+  main = "Empirical CDF of the Transformed Variable",
+  xlab = "Y = log(1 + X)",
+  ylab = "F_Y(y)",
+  col = "red",
+  lwd = 2
+)
+```
+
+## 2.4 Calculate the Expected Values and Variances
+
+The expected value of a random variable is its average value. The variance measures how spread out the observations are from the mean.
+
+Using the empirical distribution:
+
+\[
+E[X] = \frac{1}{n}\sum_{i=1}^{n}x_i
+\]
+
+\[
+E[X^2] = \frac{1}{n}\sum_{i=1}^{n}x_i^2
+\]
+
+\[
+Var(X)=E[X^2]-(E[X])^2
+\]
+
+```{r 2.4}
+# 2.4 Calculate empirical moments of X
+EX <- mean(X)
+EX2 <- mean(X^2)
+VarX <- EX2 - (EX)^2
+
+# Calculate empirical moments of Y
+EY <- mean(Y)
+EY2 <- mean(Y^2)
+VarY <- EY2 - (EY)^2
+
+# Display the moments
+moment_results <- data.frame(
+  Statistic = c("E[X]", "E[X^2]", "Var(X)", "E[Y]", "E[Y^2]", "Var(Y)"),
+  Value = round(c(EX, EX2, VarX, EY, EY2, VarY), 4)
+)
+
+moment_results
+
+# Compare empirical variance with R's sample variance
+variance_comparison <- data.frame(
+  Variable = c("X", "Y"),
+  Empirical_Variance = round(c(VarX, VarY), 4),
+  R_Sample_Variance = round(c(var(X), var(Y)), 4)
+)
+
+variance_comparison
+```
+
+Note: The empirical variance uses the denominator \(n\), while R's `var()` function calculates sample variance using the denominator \(n-1\). Therefore, their results may differ slightly.
+
+The expected Whole Weight is \(E[X]\approx 0.8287\), the average value in scaled
+units. By the Law of the Unconscious Statistician (LOTUS),
+
+\[
+E[g(X)]=\frac{1}{n}\sum_{i=1}^{n}\ln(1+x_i)\approx 0.5679
+\]
+
+which is the average of the transformed values. The second moment,
+\(E[X^2]\approx 0.9272\), is used to compute
+\(Var(X)=E[X^2]-(E[X])^2\approx 0.2404\). The variance of the transformed
+variable is smaller, \(Var(Y)\approx 0.0720\), showing that the logarithmic
+transformation reduced the spread of the data.
+
+## 2.5 Moment Generating Function
+
+The moment generating function (MGF) of a random variable is defined as:
+
+\[
+M_X(t)=E[e^{tX}]
+\]
+
+For the empirical distribution:
+
+\[
+M_X(t)=\frac{1}{n}\sum_{i=1}^{n}e^{tx_i}
+\]
+
+Its first and second derivatives at \(t=0\) provide the first and second raw moments.
+
+```{r 2.5}
+# 2.5 Empirical MGF and its derivatives
+MGF <- function(t) mean(exp(t * X))
+MGF_first_derivative <- function(t) mean(X * exp(t * X))
+MGF_second_derivative <- function(t) mean((X^2) * exp(t * X))
+
+# Evaluate the MGF at selected values of t
+t_selected <- c(-0.5, -0.1, 0, 0.1, 0.5)
+
+data.frame(
+  t = t_selected,
+  MGF = round(sapply(t_selected, MGF), 4)
+)
+
+# Evaluate the MGF and its derivatives at t = 0
+data.frame(
+  Quantity = c("M_X(0)", "M'_X(0)", "M''_X(0)"),
+  Value = round(c(MGF(0), MGF_first_derivative(0),
+                  MGF_second_derivative(0)), 4)
+)
+```
+
+The empirical MGF increases as \(t\) increases, from about 0.6800 at
+\(t=-0.5\) to 1.5616 at \(t=0.5\), and it equals 1 at \(t=0\). Differentiating
+the MGF gives
+
+\[
+M'_X(t)=\frac{1}{n}\sum_{i=1}^{n}x_i e^{tx_i}, \qquad
+M''_X(t)=\frac{1}{n}\sum_{i=1}^{n}x_i^2 e^{tx_i}
+\]
+
+At \(t=0\), \(e^{0}=1\), so \(M'_X(0)=E[X]\approx 0.8287\) and
+\(M''_X(0)=E[X^2]\approx 0.9272\). These match the values in 2.4. The variance
+can also be obtained from the MGF:
+
+\[
+Var(X)=M''_X(0)-[M'_X(0)]^2\approx 0.2404
+\]
+
+### 2.5.1 Plot the Empirical Moment Generating Function
+
+```{r 2.5.1}
+# 2.5.1 Create a sequence of t values
+
+t_plot <- seq(-0.5, 0.5, length.out = 200)
+
+# Evaluate the MGF separately for each t value
+mgf_values <- sapply(t_plot, function(t) {
+  MGF(t)
+})
+
+# Plot the empirical MGF
+plot(
+  t_plot,
+  mgf_values,
+  type = "l",
+  col = "blue",
+  lwd = 2,
+  main = "Empirical Moment Generating Function",
+  xlab = "t",
+  ylab = "M_X(t)"
+)
+
+# Mark t = 0
+abline(v = 0, lty = 2)
+```
+
+## 2.6 Compare the Distributions of the Original and Transformed Variables
+
+The histograms and density curves of the original and transformed variables are compared to observe how the logarithmic transformation changes the distribution.
+
+```{r 2.6}
+# 2.6 Compare the original and transformed distributions
+
+par(mfrow = c(1, 2))
+
+# Original variable
+hist(
+  X,
+  probability = TRUE,
+  main = "Original Variable X",
+  xlab = "Whole Weight (scaled)",
+  col = "lightblue",
+  border = "black"
+)
+
+lines(
+  density(X),
+  col = "blue",
+  lwd = 2
+)
+
+# Transformed variable
+hist(
+  Y,
+  probability = TRUE,
+  main = "Transformed Variable Y",
+  xlab = "log(1 + X)",
+  col = "lightgreen",
+  border = "black"
+)
+
+lines(
+  density(Y),
+  col = "darkgreen",
+  lwd = 2
+)
+
+# Restore the plotting layout
+par(mfrow = c(1, 1))
+```
+The histogram of the original variable \(X\) (Whole Weight) is skewed to the
+right, with a longer tail toward the heavier abalones. After applying
+\(Y=\ln(1+X)\), the distribution becomes more symmetric and less spread out,
+with skewness changing from about 0.53 to about -0.04. This shows that the
+logarithmic transformation reduced the right skew by compressing the larger
+values more than the smaller ones.
+
+# PART III – JOINT AND MARGINAL DISTRIBUTIONS
+
+## 3.1 Categorize the Selected Random Variables
+
+For this section, Length and Whole Weight are converted into categorical variables using their 33.33% and 66.67% quantiles.
+
+The categories are:
+
+- Low: values at or below the first cutoff.
+- Medium: values between the first and second cutoffs.
+- High: values above the second cutoff.
+
+```{r 3.1}
+# 3.1 Calculate the quantile cutoffs
+
+length_breaks <- quantile(
+  abalone_clean$Length,
+  probs = c(0, 1/3, 2/3, 1)
+)
+
+weight_breaks <- quantile(
+  abalone_clean$Whole_Weight,
+  probs = c(0, 1/3, 2/3, 1)
+)
+
+
+# Categorize Length
+abalone_clean$Length_Category <- cut(
+  abalone_clean$Length,
+  breaks = length_breaks,
+  include.lowest = TRUE,
+  labels = c("Low", "Medium", "High")
+)
+
+# Categorize Whole Weight
+abalone_clean$Weight_Category <- cut(
+  abalone_clean$Whole_Weight,
+  breaks = weight_breaks,
+  include.lowest = TRUE,
+  labels = c("Low", "Medium", "High")
+)
+
+# Display category frequencies
+table(abalone_clean$Length_Category)
+
+length_breaks
+weight_breaks
+table(abalone_clean$Weight_Category)
+```
+Length categories are Low [0.075, 0.485], Medium (0.485, 0.590], and High
+(0.590, 0.815]. Whole Weight categories are Low [0.002, 0.5565], Medium
+(0.5565, 1.0295], and High (1.0295, 2.8255]. Each has about one-third of the data.
+
+## 3.2 Construct the Joint Frequency Distribution
+
+The joint frequency distribution shows how many observations fall into each combination of Length and Whole Weight categories.
+
+```{r 3.2}
+# 3.2 Create the joint frequency table
+
+joint_frequency <- table(
+  abalone_clean$Length_Category,
+  abalone_clean$Weight_Category
+)
+
+joint_frequency
+
+# Calculate the joint probability mass function
+joint_pmf <- prop.table(joint_frequency)
+
+round(joint_pmf, 4)
+```
+Most observations are in the matching categories, which together account for
+about 88.9% of the data.
+
+## 3.3 Calculate the Marginal Distributions
+
+The marginal distributions are obtained by summing the joint probabilities across the rows and columns.
+
+```{r 3.3}
+# 3.3 Calculate marginal frequencies
+
+marginal_length_frequency <- rowSums(joint_frequency)
+
+marginal_weight_frequency <- colSums(joint_frequency)
+
+# Calculate marginal probabilities
+marginal_length_pmf <- rowSums(joint_pmf)
+
+marginal_weight_pmf <- colSums(joint_pmf)
+
+# Display marginal distributions
+marginal_length_pmf
+
+marginal_weight_pmf
+```
+
+## 3.4 Verify the Joint and Marginal Distributions
+
+The sum of all probabilities in a valid joint probability distribution must equal 1. The marginal probabilities must also agree with the row and column sums of the joint probability distribution.
+
+```{r 3.4}
+# 3.4 Verify that the joint probabilities sum to 1
+
+sum(joint_pmf)
+
+# Verify that the marginal probabilities sum to 1
+sum(marginal_length_pmf)
+
+sum(marginal_weight_pmf)
+
+# Verify marginal consistency
+joint_row_sums <- rowSums(joint_pmf)
+
+joint_column_sums <- colSums(joint_pmf)
+
+# Compare row sums with the Length marginal
+all.equal(
+  as.numeric(joint_row_sums),
+  as.numeric(marginal_length_pmf)
+)
+
+# Compare column sums with the Weight marginal
+all.equal(
+  as.numeric(joint_column_sums),
+  as.numeric(marginal_weight_pmf)
+)
+```
+The marginal probabilities for Length are 0.3407, 0.3313, and 0.3280, while
+those for Whole Weight are about 0.3333 each (Low, Medium, High). The joint and
+marginal probabilities each sum to 1, confirming a valid distribution.
+
+## 3.5 Calculate Selected Joint Probabilities
+
+The following probabilities are calculated using the joint probability mass function.
+
+```{r 3.5}
+# 3.5 Probability that Length is Low and Whole Weight is High
+
+P_low_length_high_weight <- joint_pmf[
+  "Low",
+  "High"
+]
+
+# Probability that both Length and Whole Weight are Low or Medium
+P_low_medium_both <- sum(
+  joint_pmf[
+    c("Low", "Medium"),
+    c("Low", "Medium")
+  ]
+)
+
+# Display the probabilities
+probability_results <- data.frame(
+  Event = c(
+    "Length is Low and Weight is High",
+    "Both Length and Weight are Low or Medium"
+  ),
+
+  Probability = c(
+    P_low_length_high_weight,
+    P_low_medium_both
+  )
+)
+
+# Round only the numerical probabilities
+probability_results$Probability <- round(
+  probability_results$Probability,
+  4
+)
+
+# Display the results
+probability_results
+```
+The probability of Low Length and High Weight is 0, meaning no such abalone was
+observed. The probability that both are Low or Medium is 0.6359, so about 63.59%
+of abalones are not in the High category of either variable.
+
+## 3.6 Visualize the Joint Probability Distribution
+
+### 3.6.1 Heatmap
+
+```{r 3.6.1}
+# 3.6.1 Create a heatmap of the joint probability distribution
+
+heatmap(
+  joint_pmf,
+  Rowv = NA,
+  Colv = NA,
+  scale = "none",
+  main = "Joint Probability Distribution",
+  xlab = "Whole Weight Category",
+  ylab = "Length Category"
+)
+```
+The heatmap shows that the highest joint probabilities are along the matching
+categories: Low-Low (0.3153), High-High (0.2971), and Medium-Medium (0.2770).
+The other cells are close to zero, and the Low-High and High-Low combinations
+have zero probability. This indicates a strong positive relationship between
+Length and Whole Weight.
+
+### 3.6.2 Grouped Bar Chart
+
+```{r 3.6.2}
+# 3.6.2 Create a grouped bar chart
+
+barplot(
+  joint_pmf,
+  beside = TRUE,
+  col = c("lightblue", "lightgreen", "lightpink"),
+  main = "Joint Probability Distribution",
+  xlab = "Whole Weight Category",
+  ylab = "Joint Probability",
+  legend.text = rownames(joint_pmf),
+  args.legend = list(
+    title = "Length Category",
+    x = "topright"
+  )
+)
+```
+The grouped bar chart shows the Length categories within each Whole Weight
+category. In each group, the tallest bar is the matching Length category: Low
+Length for Low Weight, Medium Length for Medium Weight, and High Length for High
+Weight. This means that longer abalones tend to be heavier, while shorter
+abalones tend to be lighter.
+
+# PART IV - CONDITIONAL DISTRIBUTIONS AND STOCHASTIC INDEPENDENCE 
+
+## 4.1 Conditional Distribution
+
+### 4.1.1 Determine the conditional PMF of one variable given a particular category of another variable.
+We find out the probability of an abalone having a particular number of rings, given that it is a male.
+```{r 4.1.1}
+male_abalone <- subset(abalone, Sex == "M")
+ring_counts <- table(male_abalone$Rings)
+
+ring_counts
+
+conditional_pmf <- prop.table(ring_counts)
+
+conditional_pmf
+
+barplot(
+  conditional_pmf,
+  main = "Conditional PMF of Rings Given Male",
+  xlab = "Number of Rings",
+  ylab = "Probability",
+  col = "skyblue"
+)
+```
+
+### 4.1.2 Construct conditional probability tables and interpret how the distribution changes across the conditioning categories.
+Find the probability of an abalone having a particular number of rings given that it is a male, female, or an infant.
+```{r 4.1.2}
+# Male
+male_table <- prop.table(
+  table(abalone$Rings[abalone$Sex == "M"])
+)
+
+# Female
+female_table <- prop.table(
+  table(abalone$Rings[abalone$Sex == "F"])
+)
+
+# Infant
+infant_table <- prop.table(
+  table(abalone$Rings[abalone$Sex == "I"])
+)
+```
+Display as separate tables:
+```{r}
+knitr::kable(
+  data.frame(Rings = names(male_table),
+             Probability = round(as.numeric(male_table), 4)),
+  caption = "Conditional PMF Given Male"
+)
+```
+Male abalones are most likely to have 10 rings, with a probability of 19.24%, followed by 9 rings at 18.19%. They have relatively low probabilities of having 7 or fewer rings, as well as more than 11 rings.63.42% is the probability that male abalones have between 8-11 rings. Overall, the distribution is concentrated between 8 and 11 rings, indicating that male abalones tend to have ring counts within this range.
+```{r}
+knitr::kable(
+  data.frame(Rings = names(female_table),
+             Probability = round(as.numeric(female_table), 4)),
+  caption = "Conditional PMF Given Female"
+)
+```
+Female abalones are most likely to have 10 rings, with a probability of 18.97%, followed by 9 rings at 18.21% and 11 rings at 15.30%. The distribution is concentrated between 9 and 11 rings, accounting for 52.48% of the observations. They have relatively low chances of having fewer than 8 rings. Also, they have lower chances of having 12 or more rings.
+```{r}
+knitr::kable(
+  data.frame(Rings = names(infant_table),
+             Probability = round(as.numeric(infant_table), 4)),
+  caption = "Conditional PMF Given Infant"
+)
+```
+Infant abalones are most likely to have 8 rings with 20.42%. Followed by 7 rings with 19.90% probability. Unlike adult abalones, infant abalones have relatively low probabilities of having 10 or more rings. The distribution is concentrated between 6 and 9 rings.This indicates that infant abalones commonly have fewer rings compared with adult abalones. 
+
+Comparing the conditional probability distributions, male and female abalones have similar patterns, with both categories being most likely to have 10 rings. However, female abalones show a slightly higher concentration around 9–11 rings, while male abalones have a concentration around 8–11 rings. In contrast, infant abalones are more likely to have fewer rings, with 8 rings having the highest probability. Their distribution is concentrated between 6 and 9 rings, suggesting a tendency toward lower ring counts compared with adult abalones. Overall, the conditional distributions indicate that ring counts vary across the three sex categories, with infant abalones generally having fewer rings than males and females.
+
+## 4.2 Conditional Distributions for Continuous Variables
+
+### 4.2.1 Using a continuous variable such as Whole Weight, examine its conditional distribution given Sex.
+```{r 4.2.1}
+library(ggplot2)
+
+ggplot(abalone, aes(x = Whole_Weight, color = Sex, fill = Sex)) +
+  geom_density(alpha = 0.2) +
+  labs(
+    title = "Conditional Distribution of Whole Weight Given Sex",
+    x = "Whole Weight",
+    y = "Density",
+    color = "Sex",
+    fill = "Sex"
+  ) +
+  theme_minimal()
+```
+Infant abalones are concentrated toward the left side of the density plot, indicating generally lower whole weights compared with male and female abalones. Meanwhile, male and female distributions overlap considerably, suggesting similar weight distributions. However, the female distribution is slightly shifted toward higher whole weights than the male distribution, particularly within the range of approximately 0.3 to 1.0.
+```{r}
+library(dplyr)
+weight_summary <- abalone %>%
+  group_by(Sex) %>%
+  summarise(
+    Mean = mean(Whole_Weight),
+    Median = median(Whole_Weight),
+    SD = sd(Whole_Weight),
+    Minimum = min(Whole_Weight),
+    Maximum = max(Whole_Weight)
+  )
+
+knitr::kable(weight_summary, digits = 4)
+```
+The conditional summary statistics of Whole Weight reveal differences among male, female, and infant abalones. Female abalones have the highest mean (1.0465) and median (1.0385), followed closely by males, while infant abalones have considerably lower values. In terms of variability, male abalones exhibit the highest standard deviation (0.4706), indicating a greater spread in their weight measurements. Meanwhile, infant abalones have the lowest standard deviation (0.2863), suggesting that their weights are relatively less dispersed. Overall, the results indicate that female and male abalones have similar average whole weights, whereas infant abalones are considerably lighter on average.
+
+### 4.2.2 Compare the conditional distributions across the different categories.
+```{r 4.2.2}
+tapply(abalone$Whole_Weight, abalone$Sex, function(x) sd(x) / mean(x))
+ggplot(abalone, aes(x = Sex, y = Whole_Weight, fill = Sex)) +
+  geom_boxplot() +
+  labs(
+    title = "Whole Weight Across Sex Categories",
+    x = "Sex",
+    y = "Whole Weight"
+  ) +
+  theme_minimal()
+```
+
+The density plot and boxplot show that the conditional distribution of Whole
+Weight differs across the sex categories. Male and female abalones have similar
+distributions that overlap considerably, although females are slightly heavier
+on average (mean 1.0465, median 1.0385) than males (mean 0.9915, median 0.9758),
+while infants are clearly lighter (mean 0.4314, median 0.3840). Males have the
+largest standard deviation (0.4706), followed by females (0.4303) and infants
+(0.2863); however, relative to their means, infants are the most variable, with
+a coefficient of variation of about 0.66, compared with 0.47 for males and 0.41
+for females. Overall, Whole Weight depends on Sex, with the main difference
+being between infants and adults, while males and females have very similar
+weight distributions.
+
+### 4.2.3 Calculate and interpret the corresponding conditional means and variances.
+```{r 4.2.3}
+conditional_stats <- abalone %>%
+  group_by(Sex) %>%
+  summarise(
+    Conditional_Mean = mean(Whole_Weight),
+    Conditional_Variance = var(Whole_Weight)
+  )
+
+knitr::kable(
+  conditional_stats,
+  digits = 4,
+  caption = "Conditional Means and Variances of Whole Weight Given Sex"
+)
+```
+The conditional means show that female abalones have the highest average Whole Weight (1.0465), followed closely by males (0.9915). Infant abalones have a considerably lower average Whole Weight (0.4314), indicating that they are generally lighter than the other two categories.
+
+In terms of conditional variance, male abalones have the highest variance (0.2214), followed by females (0.1852), while infants have the lowest variance (0.0820). This suggests that male Whole Weight measurements have the greatest variability around their mean, whereas infant measurements are relatively less dispersed.
+
+Overall, the results indicate that male and female abalones have similar average Whole Weights, while infant abalones have considerably lower average weights. Male abalones also exhibit the greatest variability among the three categories.
+
+## 4.3 Stochastic Independence
+### 4.3.1 Determine whether your selected pair of random variables can reasonably be considered independent.
+Let:
+- \(X\) denote the Length category of an abalone (Low, Medium, High).
+- \(Y\) denote the Whole Weight category of an abalone (Low, Medium, High).
+
+```{r 4.3.1}
+round(joint_pmf, 4)
+```
+Based on the joint PMF, most observations fall in the matching categories:
+Low-Low (0.3153), Medium-Medium (0.2770), and High-High (0.2971). No abalone is
+Low in Length but High in Whole Weight, or High in Length but Low in Whole
+Weight. This suggests that longer abalones tend to be heavier, so \(X\) and
+\(Y\) cannot reasonably be considered independent. This is verified formally in
+the next step using \(p(x,y)=p_X(x)p_Y(y)\).
+
+### 4.3.2 Evaluate the independence condition for the empirical joint distribution constructed in Part III.
+
+\(X\) and \(Y\) are independent if, for **every** pair \((x,y)\),
+
+\[
+p(x,y)=p_X(x)\,p_Y(y)
+\]
+
+```{r 4.3.2}
+# Product of the marginal probabilities
+product_pmf <- outer(marginal_length_pmf, marginal_weight_pmf)
+
+round(product_pmf, 4)
+
+# Check one cell: Length is Low and Weight is Low
+joint_pmf["Low", "Low"]
+
+marginal_length_pmf["Low"] * marginal_weight_pmf["Low"]
+```
+
+For the Low-Low cell, \(p(\text{Low},\text{Low}) = 0.3153\), while
+\(p_X(\text{Low})\,p_Y(\text{Low}) \approx 0.1136\). Since the two values are
+not equal, the independence condition is not satisfied. One cell that fails is
+enough to conclude that \(X\) and \(Y\) are not independent.
+
+### 4.3.3 Compare the joint probabilities with the products of the corresponding marginal probabilities.
+
+```{r 4.3.3}
+comparison_table <- data.frame(
+  Length = rep(rownames(joint_pmf), times = 3),
+  Weight = rep(colnames(joint_pmf), each = 3),
+  Joint = as.vector(joint_pmf),
+  Product = as.vector(product_pmf)
+)
+
+comparison_table$Difference <-
+  comparison_table$Joint - comparison_table$Product
+
+knitr::kable(comparison_table, digits = 4,
+             caption = "Joint Probabilities vs. Products of Marginals")
+```
+
+None of the nine joint probabilities equals the product of its marginals. The
+matching categories have positive differences: Low-Low (0.2017), High-High
+(0.1878), and Medium-Medium (0.1666), so they occur more often than expected
+under independence. All the non-matching categories have negative differences,
+so they occur less often than expected.
+
+### Conclusion
+
+Length and Whole Weight are **not stochastically independent**. The condition
+\(p(x,y)=p_X(x)\,p_Y(y)\) must hold for every pair of categories, but the joint
+probabilities differ from the products of the marginals. For example,
+\(p(\text{Low},\text{High}) = 0\), although independence would predict about
+0.1135.
+
+This means that knowing the Length category of an abalone changes the
+probabilities of its Whole Weight category. Longer abalones tend to be heavier,
+while shorter abalones tend to be lighter.
+
+This conclusion is based on the joint and marginal distributions, not only on a
+correlation coefficient. A correlation of zero does not guarantee independence,
+because two variables can still have a nonlinear relationship.
+
+## 4.4 Sums of Independent Variables
+
+### 4.4.1 Select two nonnegative quantitative variables with comparable measurement units.
+
+Let:
+
+- \(S\) denote the Shucked Weight (weight of the meat) of an abalone.
+- \(V\) denote the Viscera Weight (weight of the internal organs) of an abalone.
+
+```{r 4.4.1}
+S <- abalone_clean$Shucked_Weight
+V <- abalone_clean$Viscera_Weight
+
+summary(S)
+summary(V)
+```
+
+Both variables are nonnegative and measured in the same unit, so their sum
+\(S+V\) is meaningful. It represents the combined weight of the meat and
+internal organs. On average, Shucked Weight (about 0.359) is roughly twice the
+Viscera Weight (about 0.181).
+
+### 4.4.2 Generate independent random samples from their respective empirical marginal distributions.
+
+```{r 4.4.2}
+set.seed(1110)
+n_sim <- 10000
+
+S_sample <- sample(S, size = n_sim, replace = TRUE)
+V_sample <- sample(V, size = n_sim, replace = TRUE)
+
+head(data.frame(S_sample, V_sample))
+```
+
+We generated 10,000 values from each variable by sampling with replacement from
+its observed values. Since \(S\) and \(V\) are sampled separately, each pair may
+come from two different abalones. This removes the relationship between them, so
+the simulated samples are independent.
+
+### 4.4.3 Form the sum of the independently sampled variables and examine its resulting distribution.
+
+```{r 4.4.3}
+independent_sum <- S_sample + V_sample
+
+summary(independent_sum)
+var(independent_sum)
+
+hist(
+  independent_sum,
+  main = "Distribution of the Sum of Independent Samples",
+  xlab = "S + V",
+  col = "lightblue",
+  border = "black"
+)
+```
+
+The sum of the independently sampled variables is centered at about 0.54, which
+agrees with \(E[S+V]=E[S]+E[V]\approx 0.359+0.181\). Its variance is about
+0.061. The histogram shows a single peak with a longer tail toward the higher
+values, indicating that the distribution is slightly skewed to the right.
+
+### 4.4.4 Compare this distribution with the sum obtained from the original paired observations.
+
+```{r 4.4.4}
+paired_sum <- S + V
+
+sum_comparison <- data.frame(
+  Sum = c("Independent Samples", "Original Pairs"),
+  Mean = c(mean(independent_sum), mean(paired_sum)),
+  Variance = c(var(independent_sum), var(paired_sum)),
+  SD = c(sd(independent_sum), sd(paired_sum))
+)
+
+knitr::kable(sum_comparison, digits = 4)
+
+plot(
+  density(paired_sum),
+  col = "red",
+  lwd = 2,
+  ylim = c(0, max(density(independent_sum)$y, density(paired_sum)$y)),
+  main = "Independent Sum vs. Paired Sum",
+  xlab = "S + V"
+)
+lines(density(independent_sum), col = "blue", lwd = 2)
+legend(
+  "topright",
+  legend = c("Original Pairs", "Independent Samples"),
+  col = c("red", "blue"),
+  lwd = 2
+)
+```
+
+The two sums have almost the same mean (about 0.54), but their spreads are different.
+The original paired sum has a larger variance (about 0.107) than the sum of the
+independent samples (about 0.061). The density plot also shows that the paired
+sum is wider and flatter, while the independent sum is more concentrated around
+the center. This happens because an abalone with a high Shucked Weight usually
+also has a high Viscera Weight.
+
+### 4.4.5 Explain how independence affects the distribution of a sum and discuss the MGF multiplication property.
+
+The variance of a sum is
+
+\[
+Var(S+V)=Var(S)+Var(V)+2\,Cov(S,V)
+\]
+
+If \(S\) and \(V\) are independent, then \(Cov(S,V)=0\), so the variance of the
+sum is only \(Var(S)+Var(V)\). Independence also gives the MGF multiplication
+property:
+
+\[
+M_{S+V}(t)=E[e^{tS}e^{tV}]=E[e^{tS}]\,E[e^{tV}]=M_S(t)\,M_V(t)
+\]
+
+```{r 4.4.5}
+cov(S, V)
+
+mgf <- function(x, t) mean(exp(t * x))
+t_values <- c(0.5, 1, 2)
+
+mgf_comparison <- data.frame(
+  t = t_values,
+  Product_of_MGFs = sapply(t_values, function(t) mgf(S, t) * mgf(V, t)),
+  MGF_of_Paired_Sum = sapply(t_values, function(t) mgf(paired_sum, t))
+)
+
+knitr::kable(mgf_comparison, digits = 4)
+```
+
+The product \(M_S(t)M_V(t)\) represents the MGF of the sum under independence.
+The MGF of the original paired sum is larger, and the gap grows as \(t\)
+increases: 1.3281 vs. 1.3203 at \(t=0.5\), 1.8166 vs. 1.7720 at \(t=1\), and
+3.7587 vs. 3.3706 at \(t=2\). Since the covariance is positive and the MGFs do
+not match, Shucked Weight and Viscera Weight are not independent in the original
+data. Assuming independence would underestimate the variability of their sum.
+
+# PART V – LIMIT THEOREMS
+
+## 5.1 Markov's and Chebyshev's Inequalities
+
+### 5.1.1 Apply Markov's inequality to obtain an upper bound for the probability that the selected random variable exceeds a specified positive threshold.
+
+Let \(R\) denote the number of rings of an abalone. Since \(R\) is nonnegative,
+Markov's inequality states that for any \(a>0\),
+
+\[
+P(R \geq a) \leq \frac{E[R]}{a}
+\]
+
+We use the threshold \(a=15\).
+
+```{r 5.1.1}
+rings <- abalone_clean$Rings
+
+mean_rings <- mean(rings)
+a <- 15
+
+markov_bound <- mean_rings / a
+
+mean_rings
+markov_bound
+```
+
+With \(E[R] \approx 9.9337\),
+
+\[
+P(R \geq 15) \leq \frac{9.9337}{15} \approx 0.6622
+\]
+
+The probability that a randomly selected abalone has 15 or more rings is at most about 0.6622 (66.22%).
+
+### 5.1.2 Apply Chebyshev's inequality to obtain an upper bound for the probability that the variable deviates from its mean by a specified amount.
+
+Chebyshev's inequality states that for any \(c>0\),
+
+\[
+P(|R-\mu| \geq c) \leq \frac{\sigma^2}{c^2}
+\]
+
+where \(\mu=E[R]\) and \(\sigma^2=Var(R)\). We use a deviation of \(c=6\) rings.
+
+```{r 5.1.2}
+var_rings <- mean((rings - mean_rings)^2)
+c_value <- 6
+
+chebyshev_bound <- var_rings / c_value^2
+
+var_rings
+chebyshev_bound
+```
+
+With \(\mu \approx 9.9337\) and \(\sigma^2 \approx 10.3928\),
+
+\[
+P(|R-9.9337| \geq 6) \leq \frac{10.3928}{36} \approx 0.2887
+\]
+
+The probability that a randomly selected abalone's number of rings differs from
+the mean by 6 or more is at most about 0.2887 (28.87%).
+
+### 5.1.3 Compare the theoretical bounds with the corresponding empirical probabilities.
+
+```{r 5.1.3}
+empirical_markov <- mean(rings >= a)
+empirical_chebyshev <- mean(abs(rings - mean_rings) >= c_value)
+
+bound_comparison <- data.frame(
+  Inequality = c("Markov: P(R >= 15)", "Chebyshev: P(|R - mean| >= 6)"),
+  Theoretical_Bound = c(markov_bound, chebyshev_bound),
+  Empirical_Probability = c(empirical_markov, empirical_chebyshev)
+)
+
+knitr::kable(bound_comparison, digits = 4)
+```
+```{r 5.1.3-plot}
+hist(
+  rings,
+  breaks = seq(0.5, max(rings) + 0.5, by = 1),
+  main = "Distribution of Rings with Inequality Thresholds",
+  xlab = "Number of Rings",
+  col = "lightpink"
+)
+
+abline(v = mean_rings, col = "black", lwd = 2)
+abline(v = 14.5, col = "red", lwd = 2, lty = 2)
+abline(v = mean_rings + c(-c_value, c_value), col = "blue", lwd = 2, lty = 3)
+
+legend(
+  "topright",
+  legend = c("Mean", "Markov: 15 or more", "Chebyshev: mean ± 6"),
+  col = c("black", "red", "blue"),
+  lty = c(1, 2, 3),
+  lwd = 2
+)
+```
+
+The area to the right of the red line represents \(P(R \geq 15)\), while the
+areas outside the blue lines represent \(P(|R-\mu| \geq 6)\). Both areas are
+small, consistent with the empirical probabilities of 8.71% and 6.66%.
+
+Both empirical probabilities are within the theoretical bounds. For Markov's
+inequality, the empirical probability is only 0.0871 (8.71%), far below the
+bound of 0.6622. For Chebyshev's inequality, the empirical probability is 0.0666
+(6.66%), also below the bound of 0.2887. Chebyshev's bound is closer to its
+empirical value because it uses both the mean and the variance, while Markov's
+inequality uses only the mean. However, the two inequalities describe different
+events.
+
+### 5.1.4 Explain why the inequalities provide bounds rather than necessarily exact probabilities.
+
+Markov's and Chebyshev's inequalities use only limited information about a
+distribution. Markov's inequality requires only that the variable is nonnegative
+and uses its mean. Chebyshev's inequality uses the mean and the variance. Neither
+one considers the full shape of the distribution.
+
+Because the inequalities must be true for **every** distribution satisfying
+these conditions, including extreme ones, they are usually conservative. They
+give the largest value the probability could possibly be, not its actual value.
+
+In the Abalone dataset, the Markov bound is 0.6622 while the empirical
+probability is only 0.0871, and the Chebyshev bound is 0.2887 while the empirical
+probability is 0.0666. To obtain the exact empirical probability, we need the
+actual distribution of the data, not just its mean and variance.
+
+## 5.2 Weak Law of Large Numbers
+
+### 5.2.1 Generate repeated random samples with replacement from the empirical distribution of your selected variable.
+
+We use the number of rings, \(R\). Samples are drawn with replacement from the
+observed values, so the draws are independent and each follows the empirical
+distribution of \(R\). This does not assume that the original observations are
+independent.
+
+```{r 5.2.1}
+set.seed(1110)
+n_reps <- 1000
+
+# Example: 1,000 repeated samples of size 10 (one sample per column)
+example_samples <- replicate(
+  n_reps,
+  sample(rings, size = 10, replace = TRUE)
+)
+
+dim(example_samples)
+
+# Show the first five samples
+example_samples[, 1:5]
+```
+
+Each column is one random sample of 10 abalones. We repeated the sampling 1,000
+times to see how the results vary from sample to sample.
+
+### 5.2.2 Investigate different sample sizes.
+
+We investigate the sample sizes \(n = 10, 30, 50,\) and \(100\), with 1,000
+repetitions for each.
+
+```{r 5.2.2}
+sample_sizes <- c(10, 30, 50, 100)
+
+set.seed(1110)
+
+samples_list <- lapply(sample_sizes, function(n) {
+  replicate(n_reps, sample(rings, size = n, replace = TRUE))
+})
+
+names(samples_list) <- paste0("n = ", sample_sizes)
+
+# Rows = sample size, columns = number of repetitions
+sapply(samples_list, dim)
+```
+
+For each sample size, the result is a table where each column is one sample. The
+number of rows equals \(n\), while the number of columns equals the 1,000
+repetitions.
+
+### 5.2.3 Calculate the sample means for each repetition.
+
+For each repetition, the sample mean is
+
+\[
+\bar{R}_n = \frac{1}{n}\sum_{i=1}^{n} R_i
+\]
+
+```{r 5.2.3}
+sample_means <- lapply(samples_list, colMeans)
+
+mean_summary <- data.frame(
+  n = sample_sizes,
+  Mean_of_Sample_Means = sapply(sample_means, mean),
+  SD_of_Sample_Means = sapply(sample_means, sd),
+  Theoretical_SD = sqrt(var_rings / sample_sizes)
+)
+
+knitr::kable(mean_summary, digits = 4, row.names = FALSE)
+```
+
+For all sample sizes, the average of the sample means is close to the empirical
+population mean of 9.9337. The standard deviation of the sample means decreases
+as \(n\) increases, following the theoretical value
+\(\sigma/\sqrt{n}\): from about 1.02 at \(n=10\) to about 0.32 at \(n=100\).
+
+### 5.2.4 Visualize how the sample means concentrate around the empirical population mean as the sample size increases.
+
+```{r 5.2.4, fig.height = 7}
+par(mfrow = c(2, 2))
+
+x_range <- range(unlist(sample_means))
+
+for (i in seq_along(sample_sizes)) {
+  hist(
+    sample_means[[i]],
+    breaks = seq(x_range[1], x_range[2], length.out = 40),
+    xlim = x_range,
+    main = paste("n =", sample_sizes[i]),
+    xlab = "Sample Mean of Rings",
+    col = "lightblue"
+  )
+  abline(v = mean_rings, col = "red", lwd = 2)
+}
+
+par(mfrow = c(1, 1))
+
+boxplot(
+  sample_means,
+  main = "Sample Means by Sample Size",
+  xlab = "Sample Size",
+  ylab = "Sample Mean of Rings",
+  col = "lightgreen"
+)
+abline(h = mean_rings, col = "red", lwd = 2, lty = 2)
+```
+
+The red line marks the empirical population mean (9.9337). At \(n=10\), the
+sample means are widely spread. As the sample size increases to 30, 50, and 100,
+the histograms become narrower and the boxes become shorter, showing that the
+sample means concentrate more closely around the population mean.
+
+### 5.2.5 Explain your findings in relation to the Weak Law of Large Numbers.
+
+The Weak Law of Large Numbers states that for independent and identically
+distributed observations with mean \(\mu\), and for any \(\varepsilon>0\),
+
+\[
+P(|\bar{R}_n-\mu| \geq \varepsilon) \to 0 \quad \text{as } n \to \infty
+\]
+
+We check this using \(\varepsilon = 1\) ring.
+
+```{r 5.2.5}
+epsilon <- 1
+
+wlln_table <- data.frame(
+  n = sample_sizes,
+  Simulated_Probability = sapply(sample_means, function(m) {
+    mean(abs(m - mean_rings) >= epsilon)
+  }),
+  Chebyshev_Bound = pmin(1, var_rings / (sample_sizes * epsilon^2))
+)
+
+knitr::kable(wlln_table, digits = 4, row.names = FALSE)
+```
+
+The simulated probability that the sample mean is at least 1 ring away from the
+population mean decreases as \(n\) increases, from roughly one-third at \(n=10\)
+to almost zero at \(n=100\). All values are within the Chebyshev bound
+\(\sigma^2/(n\varepsilon^2)\), which also approaches zero.
+
+This agrees with the Weak Law of Large Numbers: larger samples are more likely
+to give a sample mean close to the population mean. It does not mean that every
+large sample has a mean exactly equal to \(\mu\).
+
+## 5.3 Central Limit Theorem
+
+### 5.3.1 Using repeated random sampling, generate sampling distributions of the sample mean for different sample sizes.
+
+We use \(n = 10, 30, 50,\) and \(100\) with 10,000 repetitions each, sampling
+rings with replacement.
+
+```{r 5.3.1, fig.height = 7}
+set.seed(2026)
+clt_reps <- 10000
+
+clt_means <- lapply(sample_sizes, function(n) {
+  replicate(clt_reps, mean(sample(rings, size = n, replace = TRUE)))
+})
+
+par(mfrow = c(2, 2))
+
+for (i in seq_along(sample_sizes)) {
+  hist(
+    clt_means[[i]],
+    breaks = 40,
+    main = paste("Sampling Distribution, n =", sample_sizes[i]),
+    xlab = "Sample Mean of Rings",
+    col = "lightblue"
+  )
+}
+
+par(mfrow = c(1, 1))
+```
+
+All sampling distributions are centered near the population mean of 9.9337. As
+\(n\) increases, they become narrower and more symmetric and bell-shaped, even
+though the original distribution of rings is skewed to the right.
+
+### 5.3.2 Standardize the sample means.
+
+Each sample mean is standardized using
+
+\[
+Z_n=\frac{\bar{R}_n-\mu}{\sigma/\sqrt{n}}
+\]
+
+where \(\mu \approx 9.9337\) and \(\sigma \approx 3.2238\) are the mean and
+standard deviation of the empirical distribution of rings.
+
+```{r 5.3.2}
+mu <- mean_rings
+sigma <- sqrt(var_rings)
+
+z_values <- lapply(seq_along(sample_sizes), function(i) {
+  (clt_means[[i]] - mu) / (sigma / sqrt(sample_sizes[i]))
+})
+
+z_summary <- data.frame(
+  n = sample_sizes,
+  Mean_of_Z = sapply(z_values, mean),
+  SD_of_Z = sapply(z_values, sd)
+)
+
+knitr::kable(z_summary, digits = 4)
+```
+
+For every sample size, the mean of \(Z_n\) is close to 0 and its standard
+deviation is close to 1, matching the mean and standard deviation of the
+standard normal distribution.
+
+### 5.3.3 Compare the resulting standardized distributions with the standard normal distribution.
+
+```{r 5.3.3, fig.height = 7}
+par(mfrow = c(2, 2))
+
+for (i in seq_along(sample_sizes)) {
+  n <- sample_sizes[i]
+
+  # Bins aligned with the possible values, since rings are whole numbers
+  totals <- round(clt_means[[i]] * n)
+  width <- round(0.25 * sigma * sqrt(n))
+  edges <- seq(min(totals) - 0.5, max(totals) + width, by = width)
+  z_edges <- (edges / n - mu) / (sigma / sqrt(n))
+
+  hist(
+    z_values[[i]],
+    breaks = z_edges,
+    freq = FALSE,
+    main = paste("Standardized Means, n =", n),
+    xlab = "Z",
+    col = "lightblue",
+    ylim = c(0, 0.45)
+  )
+  curve(dnorm(x), add = TRUE, col = "red", lwd = 2)
+}
+
+par(mfrow = c(1, 1))
+
+# Q-Q plots against the standard normal distribution
+par(mfrow = c(2, 2))
+
+for (i in seq_along(sample_sizes)) {
+  qqnorm(z_values[[i]], main = paste("Q-Q Plot, n =", sample_sizes[i]))
+  abline(0, 1, col = "red", lwd = 2)
+}
+
+par(mfrow = c(1, 1))
+```
+
+The red curve is the standard normal density. At \(n=10\), the distribution is
+already roughly bell-shaped but slightly skewed to the right, as seen in the
+points that depart from the line at the tails of the Q-Q plot. As \(n\)
+increases, the histograms follow the normal curve more closely and the Q-Q
+points lie nearer to the line. This supports the Central Limit Theorem.
+
+### 5.3.4 Use the Central Limit Theorem to approximate at least one probability involving the sample mean.
+
+We approximate the probability that the mean number of rings in a random sample
+of \(n=50\) abalones exceeds 10.5. By the Central Limit Theorem,
+
+\[
+\bar{R}_{50} \approx N\left(\mu, \frac{\sigma^2}{50}\right)
+\]
+
+```{r 5.3.4}
+n_clt <- 50
+threshold <- 10.5
+
+standard_error <- sigma / sqrt(n_clt)
+z_threshold <- (threshold - mu) / standard_error
+
+clt_probability <- 1 - pnorm(z_threshold)
+
+standard_error
+z_threshold
+clt_probability
+```
+
+Thus,
+
+\[
+P(\bar{R}_{50} > 10.5) \approx P\left(Z > \frac{10.5-9.9337}{3.2238/\sqrt{50}}\right)
+= P(Z > 1.242) \approx 0.107
+\]
+
+There is about a 10.7% chance that a random sample of 50 abalones has a mean of
+more than 10.5 rings.
+
+### 5.3.5 Compare the normal approximation with the simulated empirical probability and interpret the results.
+
+```{r 5.3.5}
+means_50 <- clt_means[[which(sample_sizes == n_clt)]]
+
+simulated_probability <- mean(means_50 > threshold)
+
+knitr::kable(data.frame(
+  Method = c("CLT Normal Approximation", "Simulation (10,000 samples)"),
+  Probability = c(clt_probability, simulated_probability)
+), digits = 4)
+
+abs(clt_probability - simulated_probability)
+```
+
+The normal approximation gives a probability of about 0.107, and the simulated
+probability is close to this value. The small difference is due to random
+variation in the simulation and because the normal distribution is continuous
+and symmetric, while the number of rings is discrete and right-skewed. This
+shows that the Central Limit Theorem gives a good approximation at \(n=50\).
+
+## 5.4 Interpretation
+
+### The Weak Law of Large Numbers and the Central Limit Theorem describe different aspects of the behavior of sample means.
+
+The Weak Law of Large Numbers describes **where** the sample mean goes. As \(n\)
+increases, the probability that \(\bar{R}_n\) is far from \(\mu\) approaches
+zero. In our simulation, the sample means concentrated around 9.9337 as the
+sample size increased.
+
+The Central Limit Theorem describes the **shape** of the variation around
+\(\mu\). For large \(n\), the standardized sample mean is approximately standard
+normal, even though the distribution of rings is right-skewed. This allows us to
+approximate probabilities such as \(P(\bar{R}_{50} > 10.5)\).
+
+In short, the Weak Law of Large Numbers tells us that the sample mean gets close
+to the population mean, while the Central Limit Theorem tells us how it
+fluctuates around it.
+
+# REFERENCES
+
+Nash, W., Sellers, T., Talbot, S., Cawthorn, A., & Ford, W. (1994).**Abalone** [Dataset]. UCI Machine Learning Repository. https://doi.org/10.24432/C55C7W
+
+UCI Machine Learning Repository. (n.d.). **Abalone**. https://archive.ics.uci.edu/dataset/1/abalone
