@@ -1,1 +1,34 @@
+# Probability Distribution Analysis of the UCI Abalone Dataset
 
+APM1110 (Probability and Probability Distributions), Summative Assessment 2
+
+**Authors:** Lorenzo Kyle Cainglet and Zeus Paglinawan
+
+## Overview
+
+This project applies probability concepts to physical measurements of 4,177 abalones, using R and R Markdown.
+
+## Contents of the Report
+
+| Part | Topic |
+|---|---|
+| I | Dataset exploration, data cleaning, and descriptive statistics |
+| II | Functions of random variables: ECDF, transformation, moments, and MGF |
+| III | Joint and marginal distributions |
+| IV | Conditional distributions, stochastic independence, and sums of random variables |
+| V | Markov and Chebyshev inequalities, Weak Law of Large Numbers, and Central Limit Theorem |
+
+## Key Findings
+
+- The transformation `Y = ln(1 + X)` reduces the right skew of Whole Weight.
+- Length and Whole Weight are not stochastically independent.
+- Male and female abalones have similar Whole Weight distributions, while infants are clearly lighter.
+- The observed sum of Shucked and Viscera Weight varies more than the sum of independently sampled values.
+- The empirical probabilities for Rings fall well within the Markov and Chebyshev bounds.
+- As the sample size increases, sample means of Rings concentrate around the mean, and their standardized distribution approaches the standard normal.
+
+## Dataset
+
+[UCI Abalone Dataset](https://archive.ics.uci.edu/dataset/1/abalone). The R code loads it directly from the UCI repository, so an internet connection is needed.
+
+The continuous measurements in the data file were divided by 200, so lengths and weights are reported in scaled units. Age can be
